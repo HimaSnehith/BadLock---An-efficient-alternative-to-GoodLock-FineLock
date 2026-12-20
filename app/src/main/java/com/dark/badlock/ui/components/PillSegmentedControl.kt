@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,8 +33,8 @@ import androidx.compose.ui.unit.dp
 import com.dark.badlock.ui.theme.BadlockThemeTokens
 import kotlin.math.roundToInt
 
-private val TrackShape = SquirclePillShape()
-private val PillShape = SquirclePillShape()
+private val TrackShape = RoundedCornerShape(percent = 50)
+private val PillShape = RoundedCornerShape(percent = 50)
 private val TRACK_PADDING = 3.5.dp
 private val LABEL_VERTICAL_PADDING = 7.dp
 

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,33 +31,43 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import com.dark.badlock.data.InstalledModule
 import com.dark.badlock.data.ModuleIconRegistry
+import com.dark.badlock.logic.RemoteIconFetcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * In-memory LRU cache of live PackageManager icons sized compactly (128px max)
- * so mid-range devices stay smooth and memory-light during fast flings.
+ * In-memory LRU cache of both live PackageManager icons (installed) and
+ * disk-cached APKMirror icons (uninstalled), sized compactly (128px max).
  */
-private object LiveIconCache {
-    private val cache = LruCache<String, ImageBitmap>(48)
+private object ModuleIconCache {
+    private val cache = LruCache<String, ImageBitmap>(64)
 
-    private fun key(packageName: String, versionName: String?): String =
-        "$packageName:${versionName.orEmpty()}"
+    private fun key(packageName: String, versionName: String?, isInstalled: Boolean): String =
+        "$packageName:$isInstalled:${versionName.orEmpty()}"
 
-    fun get(packageName: String, versionName: String?): ImageBitmap? =
-        cache.get(key(packageName, versionName))
+    fun get(packageName: String, versionName: String?, isInstalled: Boolean): ImageBitmap? =
+        cache.get(key(packageName, versionName, isInstalled))
 
-    fun put(packageName: String, versionName: String?, bitmap: ImageBitmap) {
-        cache.put(key(packageName, versionName), bitmap)
+    fun put(packageName: String, versionName: String?, isInstalled: Boolean, bitmap: ImageBitmap) {
+        cache.put(key(packageName, versionName, isInstalled), bitmap)
     }
 
-    fun load(context: Context, packageName: String, maxSizePx: Int = 128): ImageBitmap? {
+    fun clear() {
+        cache.evictAll()
+    }
+
+    fun loadInstalled(context: Context, packageName: String, maxSizePx: Int = 128): ImageBitmap? {
         return try {
             context.packageManager.getApplicationIcon(packageName).toCompactBitmap(maxSizePx)
         } catch (_: Exception) {
             null
         }
     }
+}
+
+fun clearAllIconCaches(context: Context) {
+    ModuleIconCache.clear()
+    RemoteIconFetcher.clearCache(context)
 }
 
 private fun Drawable.toCompactBitmap(maxSizePx: Int): ImageBitmap {
@@ -78,9 +89,13 @@ private fun Drawable.toCompactBitmap(maxSizePx: Int): ImageBitmap {
 }
 
 /**
- * Renders the real live icon from Android PackageManager for installed modules
- * (automatically reflecting One UI / Theme Park icon packs and Samsung updates),
- * and a crisp zero-asset gradient vector squircle for uninstalled modules.
+ * Displays the REAL official icon for every module:
+ * - Installed: live Android PackageManager icon (respects One UI / Theme Park icon packs).
+ * - Uninstalled: auto-fetched official icon from APKMirror, cached on disk + memory LRU.
+ * - While fetching / offline: clean subtle gradient badge placeholder.
+ *
+ * Uses hardware-accelerated RoundedCornerShape (Outline.Rounded) instead of Outline.Generic
+ * so budget/mid-range GPUs scroll cleanly at 60/90/120Hz.
  */
 @Composable
 fun ModuleIcon(
@@ -90,36 +105,36 @@ fun ModuleIcon(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val shape = remember(cornerRadius) { ContinuousCornerShape(cornerRadius) }
+    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
     val cacheHit = remember(module.packageName, module.versionName, module.isInstalled) {
-        if (module.isInstalled) LiveIconCache.get(module.packageName, module.versionName) else null
+        ModuleIconCache.get(module.packageName, module.versionName, module.isInstalled)
     }
 
-    val liveIcon by produceState<ImageBitmap?>(
+    val iconBitmap by produceState<ImageBitmap?>(
         initialValue = cacheHit,
         key1 = module.packageName,
         key2 = module.versionName,
         key3 = module.isInstalled,
     ) {
-        if (!module.isInstalled) {
-            value = null
-            return@produceState
-        }
         if (value != null) return@produceState
-        val loaded = withContext(Dispatchers.IO) {
-            LiveIconCache.load(context.applicationContext, module.packageName)
+        val loaded = if (module.isInstalled) {
+            withContext(Dispatchers.IO) {
+                ModuleIconCache.loadInstalled(context.applicationContext, module.packageName)
+            }
+        } else {
+            RemoteIconFetcher.fetchAndCacheIcon(
+                context = context.applicationContext,
+                packageName = module.packageName,
+                apkMirrorMainPage = module.apkMirrorMainPage,
+            )?.asImageBitmap()
         }
         if (loaded != null) {
-            LiveIconCache.put(module.packageName, module.versionName, loaded)
+            ModuleIconCache.put(module.packageName, module.versionName, module.isInstalled, loaded)
         }
         value = loaded
     }
 
-    val badge = remember(module.packageName, module.category) {
-        ModuleIconRegistry.badgeFor(module.packageName, module.category)
-    }
-
-    if (liveIcon != null) {
+    if (iconBitmap != null) {
         Box(
             modifier = modifier
                 .size(size)
@@ -128,13 +143,17 @@ fun ModuleIcon(
             contentAlignment = Alignment.Center,
         ) {
             Image(
-                bitmap = liveIcon!!,
+                bitmap = iconBitmap!!,
                 contentDescription = module.name,
                 contentScale = ContentScale.Crop,
+                alpha = if (module.isInstalled) 1f else 0.90f,
                 modifier = Modifier.fillMaxSize(),
             )
         }
     } else {
+        val badge = remember(module.packageName, module.category) {
+            ModuleIconRegistry.badgeFor(module.packageName, module.category)
+        }
         val brush = remember(badge.startColor, badge.endColor) {
             Brush.linearGradient(colors = listOf(badge.startColor, badge.endColor))
         }
@@ -143,7 +162,7 @@ fun ModuleIcon(
                 .size(size)
                 .clip(shape)
                 .background(brush)
-                .border(GLASS_EDGE_WIDTH, Color.White.copy(alpha = 0.20f), shape),
+                .border(GLASS_EDGE_WIDTH, Color.White.copy(alpha = 0.16f), shape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

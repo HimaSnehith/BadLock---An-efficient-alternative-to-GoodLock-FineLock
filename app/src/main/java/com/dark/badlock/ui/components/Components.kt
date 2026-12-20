@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Launch
 import androidx.compose.material.icons.rounded.Android
@@ -120,10 +121,10 @@ private val DockSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 320f)
 private const val PILL_STRETCH = 0.14f
 private const val PILL_SQUASH = 0.45f
 
-private val CardShape22 = ContinuousCornerShape(22.dp)
-private val BadgeShape7 = ContinuousCornerShape(7.dp)
-private val SharedPillShape = SquirclePillShape()
-private val IconContainerShape = ContinuousCornerShape(15.dp)
+private val CardShape22 = RoundedCornerShape(22.dp)
+private val BadgeShape7 = RoundedCornerShape(7.dp)
+private val SharedPillShape = RoundedCornerShape(percent = 50)
+private val IconContainerShape = RoundedCornerShape(15.dp)
 
 /**
  * Floating liquid glass bottom navigation bar modeled directly after BitChord's
@@ -140,9 +141,9 @@ fun GlassFloatingDock(
 ) {
     val colors = BadlockThemeTokens.colors
     val haptics = LocalHapticFeedback.current
-    val pillShape = remember { SquirclePillShape() }
     val contentColor = glassContentColor()
     val indicatorColor = glassIndicatorColor()
+    val pillShape = SharedPillShape
 
     var dragOffset by remember { mutableFloatStateOf(0f) }
     var lastHapticTab by remember { mutableIntStateOf(currentPage) }
@@ -586,7 +587,7 @@ fun EmptyStateView(
     modifier: Modifier = Modifier,
 ) {
     val colors = BadlockThemeTokens.colors
-    val iconShape = remember { ContinuousCornerShape(26.dp) }
+    val iconShape = remember { RoundedCornerShape(26.dp) }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -634,8 +635,8 @@ fun ErrorScreen(
     onRetry: () -> Unit,
 ) {
     val colors = BadlockThemeTokens.colors
-    val iconShape = remember { ContinuousCornerShape(28.dp) }
-    val pillShape = remember { SquirclePillShape() }
+    val iconShape = remember { RoundedCornerShape(28.dp) }
+    val pillShape = SharedPillShape
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -739,7 +740,7 @@ fun ShimmerModuleList(
                         modifier = Modifier
                             .width(62.dp)
                             .height(30.dp)
-                            .clip(SquirclePillShape())
+                            .clip(SharedPillShape)
                             .shimmerEffect(),
                     )
                 }
@@ -760,8 +761,8 @@ fun ModuleDetailsSheet(
     val context = LocalContext.current
     val colors = BadlockThemeTokens.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val sheetShape = remember { ContinuousCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomEnd = 0.dp, bottomStart = 0.dp) }
-    val pillShape = remember { SquirclePillShape() }
+    val sheetShape = remember { RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) }
+    val pillShape = SharedPillShape
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -805,9 +806,9 @@ fun ModuleDetailsSheet(
                         )
                         Box(
                             modifier = Modifier
-                                .clip(SquirclePillShape())
+                                .clip(SharedPillShape)
                                 .background(colors.cardElevated)
-                                .border(GLASS_EDGE_WIDTH, colors.border, SquirclePillShape())
+                                .border(GLASS_EDGE_WIDTH, colors.border, SharedPillShape)
                                 .padding(horizontal = 9.dp, vertical = 3.dp),
                         ) {
                             Text(
@@ -850,7 +851,7 @@ fun ModuleDetailsSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .lightweightGlassCard(
-                            shape = ContinuousCornerShape(16.dp),
+                            shape = RoundedCornerShape(16.dp),
                             containerColor = colors.card,
                         )
                         .padding(14.dp),
@@ -1056,7 +1057,7 @@ private fun InfoTile(
     Box(
         modifier = modifier
             .lightweightGlassCard(
-                shape = ContinuousCornerShape(16.dp),
+                shape = RoundedCornerShape(16.dp),
                 containerColor = if (highlight) colors.warningContainer.copy(alpha = 0.6f) else colors.card,
                 borderColor = if (highlight) colors.warning.copy(alpha = 0.45f) else colors.border,
             )

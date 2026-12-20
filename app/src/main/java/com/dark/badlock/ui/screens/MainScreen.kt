@@ -43,6 +43,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -461,17 +462,8 @@ fun MainScreen(viewModel: BadlockViewModel) {
                                     }
                                 }
 
-                                val pageOffset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
-                                val visibility = 1f - abs(pageOffset).coerceIn(0f, 1f)
-
                                 LazyColumn(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .graphicsLayer {
-                                            alpha = 0.25f + 0.75f * visibility
-                                            scaleX = 0.98f + 0.02f * visibility
-                                            scaleY = 0.98f + 0.02f * visibility
-                                        },
+                                    modifier = Modifier.fillMaxSize(),
                                     contentPadding = PaddingValues(
                                         start = 16.dp,
                                         end = 16.dp,
@@ -632,16 +624,7 @@ private fun FloatingTopControls(
     modifier: Modifier = Modifier,
 ) {
     val contentColor = glassContentColor()
-    val spinTransition = rememberInfiniteTransition(label = "refreshSpin")
-    val rotation by spinTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "refreshRotation",
-    )
+    val pillShape = remember { RoundedCornerShape(percent = 50) }
 
     Row(
         modifier = modifier
@@ -681,7 +664,7 @@ private fun FloatingTopControls(
             Row(
                 modifier = Modifier
                     .height(44.dp)
-                    .liquidGlass(shape = SquirclePillShape())
+                    .liquidGlass(shape = pillShape)
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -716,6 +699,16 @@ private fun FloatingTopControls(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (isRefreshing) {
+                        val spinTransition = rememberInfiniteTransition(label = "refreshSpin")
+                        val rotation by spinTransition.animateFloat(
+                            initialValue = 0f,
+                            targetValue = 360f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(900, easing = LinearEasing),
+                                repeatMode = RepeatMode.Restart,
+                            ),
+                            label = "refreshRotation",
+                        )
                         CircularProgressIndicator(
                             color = contentColor,
                             strokeWidth = 2.dp,
@@ -847,7 +840,7 @@ private fun StatusPill(
     tint: Color,
     background: Color,
 ) {
-    val shape = remember { SquirclePillShape() }
+    val shape = remember { RoundedCornerShape(percent = 50) }
     Box(
         modifier = Modifier
             .clip(shape)

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
@@ -46,9 +47,9 @@ import com.dark.badlock.data.ThemeMode
 import com.dark.badlock.logic.LaunchHelper
 import com.dark.badlock.ui.theme.BadlockThemeTokens
 
-private val SettingsSheetShape = ContinuousCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomEnd = 0.dp, bottomStart = 0.dp)
-private val OptionCardShape = ContinuousCornerShape(16.dp)
-private val ActionPillShape = SquirclePillShape()
+private val SettingsSheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+private val OptionCardShape = RoundedCornerShape(16.dp)
+private val ActionPillShape = RoundedCornerShape(percent = 50)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -175,6 +176,7 @@ fun SettingsSheet(
             ) {
                 OutlinedButton(
                     onClick = {
+                        clearAllIconCaches(context)
                         onClearCache()
                         Toast.makeText(context, "Cache cleared — rescanning…", Toast.LENGTH_SHORT).show()
                         onDismiss()

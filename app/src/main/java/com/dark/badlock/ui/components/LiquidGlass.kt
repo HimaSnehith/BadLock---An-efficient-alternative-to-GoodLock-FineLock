@@ -22,7 +22,6 @@ import com.dark.badlock.ui.components.backdrop.effects.blur
 import com.dark.badlock.ui.components.backdrop.effects.colorControls
 import com.dark.badlock.ui.components.backdrop.effects.lens
 import com.dark.badlock.ui.components.backdrop.highlight.Highlight
-import com.dark.badlock.ui.components.backdrop.shadow.Shadow
 
 /** The backdrop content layer sampled by liquid glass controls. */
 val LocalAppBackdrop = staticCompositionLocalOf<Backdrop?> { null }
@@ -33,19 +32,19 @@ val LocalGlassQuality = staticCompositionLocalOf { GlassQuality.FROSTED }
 /** Whether the device supports real-time RenderEffect blur (Android 12+). */
 fun isGlassSupported(sdkInt: Int = Build.VERSION.SDK_INT): Boolean = sdkInt >= Build.VERSION_CODES.S
 
-// Frosted (default): 0.22x scale processes ~20x fewer pixels than full res for buttery FPS on non-S-series chips.
-private const val FROST_RESOLUTION_SCALE = 0.22f
-private const val FROST_BLUR_RADIUS_DP = 14f
+// Crisp, BitChord-matched blur settings:
+// Frosted (default): light 6dp blur at 0.30x scale — clear, crisp frosted glass, zero AGSL lens overhead.
+private const val FROST_RESOLUTION_SCALE = 0.30f
+private const val FROST_BLUR_RADIUS_DP = 6f
 
-// Full Lens (opt-in): 0.33x scale with AGSL refraction & chromatic aberration.
+// Full Lens (opt-in): crisp 4.5dp blur at 0.33x scale + gentle refraction (never over-blurred!).
 private const val LENS_RESOLUTION_SCALE = 0.33f
-private const val LENS_BLUR_RADIUS_DP = 9f
-private const val LENS_HEIGHT = 0.42f
-private const val LENS_AMOUNT = 0.42f
-private const val LENS_MAX_DP = 42f
+private const val LENS_BLUR_RADIUS_DP = 4.5f
+private const val LENS_HEIGHT_DP = 10f
+private const val LENS_AMOUNT_DP = 12f
 
-private const val DARK_SURFACE_OPACITY = 0.56f
-private const val LIGHT_SURFACE_OPACITY = 0.68f
+private const val DARK_SURFACE_OPACITY = 0.48f
+private const val LIGHT_SURFACE_OPACITY = 0.62f
 private const val DARK_FALLBACK_OPACITY = 0.88f
 private const val LIGHT_FALLBACK_OPACITY = 0.92f
 
@@ -53,15 +52,15 @@ val GLASS_EDGE_WIDTH = 0.6.dp
 
 private val DarkSpecularRim = Brush.verticalGradient(
     colors = listOf(
-        Color.White.copy(alpha = 0.18f),
+        Color.White.copy(alpha = 0.20f),
         Color.White.copy(alpha = 0.06f),
-        Color.White.copy(alpha = 0.03f),
+        Color.White.copy(alpha = 0.04f),
     ),
 )
 
 private val LightSpecularRim = Brush.verticalGradient(
     colors = listOf(
-        Color.White.copy(alpha = 0.90f),
+        Color.White.copy(alpha = 0.92f),
         Color.Black.copy(alpha = 0.06f),
         Color.Black.copy(alpha = 0.09f),
     ),
@@ -96,16 +95,16 @@ fun glassContentColor(): Color =
 @Composable
 fun glassIndicatorColor(): Color =
     if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
-        Color.White.copy(alpha = 0.90f)
+        Color.White.copy(alpha = 0.92f)
     } else {
         Color.White.copy(alpha = 0.16f)
     }
 
 /**
- * Adaptive liquid glass modifier tuned for Samsung mid-range / budget chipsets:
+ * Adaptive liquid glass modifier tuned for crisp clarity and locked FPS:
  * - [GlassQuality.LITE]: Zero backdrop capture, zero blur, pure translucent tint + specular rim.
- * - [GlassQuality.FROSTED] (default): Heavily downscaled RenderEffect blur (0.22x) + zero AGSL refraction.
- * - [GlassQuality.LENS]: Full BitChord-style blur + AGSL lens refraction + chromatic aberration (API 33+).
+ * - [GlassQuality.FROSTED] (default): Crisp 6dp downscaled RenderEffect blur (0.30x) + zero AGSL refraction.
+ * - [GlassQuality.LENS]: Crisp 4.5dp blur + gentle AGSL lens refraction (no muddy smear).
  */
 @Composable
 fun Modifier.liquidGlass(
@@ -143,10 +142,10 @@ fun Modifier.liquidGlass(
         with(density) { blurRadiusDp.dp.toPx() } * resolutionScale
     }
     val lensHeightPx = remember(density, resolutionScale) {
-        with(density) { (LENS_HEIGHT * LENS_MAX_DP).dp.toPx() } * resolutionScale
+        with(density) { LENS_HEIGHT_DP.dp.toPx() } * resolutionScale
     }
     val lensAmountPx = remember(density, resolutionScale) {
-        with(density) { (LENS_AMOUNT * LENS_MAX_DP).dp.toPx() } * resolutionScale
+        with(density) { LENS_AMOUNT_DP.dp.toPx() } * resolutionScale
     }
 
     return drawBackdrop(
@@ -154,34 +153,28 @@ fun Modifier.liquidGlass(
         shape = { shape },
         effects = {
             if (isLensMode) {
-                colorControls(saturation = 1.4f)
+                colorControls(saturation = 1.35f)
             }
             blur(blurPx)
             if (isLensMode) {
                 lens(
                     refractionHeight = lensHeightPx,
                     refractionAmount = lensAmountPx,
-                    depthEffect = true,
-                    chromaticAberration = true,
+                    depthEffect = false,
+                    chromaticAberration = false,
                 )
             }
         },
         highlight = if (isLensMode) {
             {
-                if (isLight) Highlight.Default.copy(alpha = 0.72f)
-                else Highlight.Default.copy(alpha = 0.45f)
+                if (isLight) Highlight.Default.copy(alpha = 0.65f)
+                else Highlight.Default.copy(alpha = 0.42f)
             }
         } else {
             null
         },
-        shadow = if (isLensMode) {
-            {
-                if (isLight) Shadow.Default.copy(alpha = 0.10f)
-                else Shadow.Default.copy(alpha = 0.36f)
-            }
-        } else {
-            null
-        },
+        // Shadow off by default: DrawBackdrop's offscreen shadow pass doubles GPU cost per pill.
+        shadow = null,
         onDrawSurface = {
             drawRect(color = tint, size = size)
         },
@@ -195,8 +188,6 @@ fun Modifier.liquidGlass(
 
 /**
  * Zero-shader lightweight glass card modifier for scrolling lists.
- * Uses a pre-allocated directional vertical gradient hairline instead of a runtime AGSL shader
- * so 60/90/120Hz scrolling stays locked even on entry-level chipsets.
  */
 @Composable
 fun Modifier.lightweightGlassCard(
