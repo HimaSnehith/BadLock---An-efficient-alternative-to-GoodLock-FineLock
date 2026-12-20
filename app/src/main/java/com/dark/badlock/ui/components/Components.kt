@@ -1,25 +1,88 @@
 package com.dark.badlock.ui.components
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.*
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Launch
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.automirrored.rounded.Launch
+import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudQueue
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -29,243 +92,247 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.dark.badlock.R
 import com.dark.badlock.data.InstalledModule
 import com.dark.badlock.logic.LaunchHelper
 import com.dark.badlock.logic.UpdateChecker
-import com.dark.badlock.ui.theme.*
+import com.dark.badlock.ui.theme.BadlockThemeTokens
+import java.text.DateFormat
+import java.util.Date
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
-// Hardware-Accelerated Press Scale Bounce Effect
-fun Modifier.bounceClick(
-    onClick: () -> Unit,
-    onLongClick: (() -> Unit)? = null
-): Modifier = composed {
-    var isPressed by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.96f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "bounceScale"
-    )
+private val DockSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 320f)
+private const val PILL_STRETCH = 0.14f
+private const val PILL_SQUASH = 0.45f
 
-    this
-        .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        }
-        .pointerInput(Unit) {
-            detectTapGestures(
-                onPress = {
-                    isPressed = true
-                    tryAwaitRelease()
-                    isPressed = false
-                },
-                onTap = { onClick() },
-                onLongPress = { onLongClick?.invoke() }
-            )
-        }
-}
-
-// Samsung One UI Floating Bottom Navigation Dock with Bouncy Active Animations
+/**
+ * Floating liquid glass bottom navigation bar modeled directly after BitChord's
+ * FloatingBottomBar + GlassNavBar: real-time backdrop blur/refraction, momentum-
+ * stretched sliding indicator pill, drag-to-scrub tabs, and subtle haptic feedback.
+ */
 @Composable
-fun BottomIsland(
+fun GlassFloatingDock(
     tabs: List<String>,
     currentPage: Int,
     updatableCount: Int,
     onTabClick: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier
-            .widthIn(max = 380.dp)
-            .fillMaxWidth(0.92f)
-            .height(64.dp),
-        shape = RoundedCornerShape(32.dp),
-        color = OneUiSlateLow.copy(alpha = 0.96f),
-        border = BorderStroke(1.dp, OneUiBorder),
-        tonalElevation = 8.dp,
-        shadowElevation = 16.dp
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            tabs.forEachIndexed { index, title ->
-                BottomIslandTabItem(
-                    title = title,
-                    isSelected = currentPage == index,
-                    updatableCount = updatableCount,
-                    onClick = { onTabClick(index) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-    }
-}
+    val colors = BadlockThemeTokens.colors
+    val haptics = LocalHapticFeedback.current
+    val pillShape = remember { SquirclePillShape() }
+    val contentColor = glassContentColor()
+    val indicatorColor = glassIndicatorColor()
 
-@Composable
-private fun BottomIslandTabItem(
-    title: String,
-    isSelected: Boolean,
-    updatableCount: Int,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val contentColor by animateColorAsState(
-        if (isSelected) OneUiBlueLight else OneUiTextSecondary,
-        animationSpec = tween(220, easing = FastOutSlowInEasing),
-        label = "contentColor"
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    var lastHapticTab by remember { mutableIntStateOf(currentPage) }
+    var innerSize by remember { mutableStateOf(IntSize.Zero) }
+    val currentTabStepPx by rememberUpdatedState(
+        if (innerSize.width > 0 && tabs.isNotEmpty()) innerSize.width.toFloat() / tabs.size else 0f,
     )
-    val backgroundColor by animateColorAsState(
-        if (isSelected) OneUiBlueContainer.copy(alpha = 0.6f) else Color.Transparent,
-        animationSpec = tween(220, easing = FastOutSlowInEasing),
-        label = "backgroundColor"
+    val currentSelected by rememberUpdatedState(currentPage)
+    val currentOnTabClick by rememberUpdatedState(onTabClick)
+    val lastIndex by rememberUpdatedState(tabs.lastIndex)
+
+    LaunchedEffect(currentPage) {
+        dragOffset = 0f
+        lastHapticTab = currentPage
+    }
+
+    val targetPx = if (currentTabStepPx > 0f) {
+        (currentPage * currentTabStepPx + dragOffset).coerceIn(0f, currentTabStepPx * tabs.lastIndex.coerceAtLeast(0))
+    } else 0f
+
+    val animatedOffsetPx by animateFloatAsState(
+        targetValue = targetPx,
+        animationSpec = DockSpring,
+        label = "dockPillOffset",
     )
-    val iconScale by animateFloatAsState(
-        targetValue = if (isSelected) 1.18f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow
-        ),
-        label = "iconScale"
-    )
+
+    val lag = if (currentTabStepPx > 0f) {
+        (abs(targetPx - animatedOffsetPx) / currentTabStepPx).coerceIn(0f, 1f)
+    } else 0f
 
     Box(
         modifier = modifier
-            .fillMaxHeight()
-            .clip(RoundedCornerShape(24.dp))
-            .background(backgroundColor)
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-            modifier = Modifier
-                .padding(horizontal = 10.dp)
-                .graphicsLayer(scaleX = iconScale, scaleY = iconScale)
-        ) {
-            val icon = when (title) {
-                "Updates" -> Icons.Outlined.SystemUpdate
-                "Make up" -> Icons.Outlined.Palette
-                else -> Icons.Outlined.Widgets
-            }
-
-            if (title == "Updates" && updatableCount > 0) {
-                BadgedBox(
-                    badge = {
-                        Badge(
-                            containerColor = OneUiAmber,
-                            contentColor = Color.Black
-                        ) { Text("$updatableCount", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
-                    }
-                ) {
-                    Icon(icon, contentDescription = title, tint = contentColor, modifier = Modifier.size(20.dp))
-                }
-            } else {
-                Icon(icon, contentDescription = title, tint = contentColor, modifier = Modifier.size(20.dp))
-            }
-
-            Spacer(Modifier.width(6.dp))
-
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge,
-                color = contentColor,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-// Fluid, High-Performance Module List
-@Composable
-fun ModuleList(
-    modules: List<InstalledModule>,
-    showEmptyMessage: Boolean = false,
-    emptyTitle: String = "All Clear!",
-    emptySubtitle: String = "All your modules are up-to-date.",
-    emptyIcon: ImageVector = Icons.Outlined.TaskAlt,
-    onModuleClick: (InstalledModule) -> Unit,
-    onModuleLongClick: (InstalledModule) -> Unit,
-    onWebsiteClick: (String) -> Unit,
-    onUpdateClick: (InstalledModule) -> Unit,
-    onAppInfoClick: (String) -> Unit
-) {
-    if (modules.isEmpty() && showEmptyMessage) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(32.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Surface(
-                modifier = Modifier.size(96.dp),
-                shape = RoundedCornerShape(28.dp),
-                color = OneUiSlateLow,
-                border = BorderStroke(1.dp, OneUiBorder)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = emptyIcon,
-                        contentDescription = null,
-                        tint = OneUiBlue,
-                        modifier = Modifier.size(48.dp)
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(20.dp))
-            Text(
-                emptyTitle,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = OneUiTextPrimary
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                emptySubtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = OneUiTextSecondary,
-                textAlign = TextAlign.Center
-            )
-        }
-    } else {
-        LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 120.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            items(items = modules, key = { it.packageName }) { module ->
-                ModuleCard(
-                    module = module,
-                    onModuleClick = { onModuleClick(module) },
-                    onModuleLongClick = { onModuleLongClick(module) },
-                    onWebsiteClick = { onWebsiteClick(module.apkMirrorMainPage) },
-                    onUpdateClick = { onUpdateClick(module) },
-                    onAppInfoClick = { onAppInfoClick(module.packageName) }
+            .widthIn(max = 392.dp)
+            .fillMaxWidth()
+            .height(64.dp)
+            .liquidGlass(shape = pillShape)
+            .pointerInput(tabs.size) {
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        dragOffset = 0f
+                        lastHapticTab = currentSelected
+                    },
+                    onHorizontalDrag = { change, dragAmount ->
+                        val step = currentTabStepPx
+                        if (step <= 0f) return@detectHorizontalDragGestures
+                        change.consume()
+                        dragOffset += dragAmount
+                        val hovered = ((currentSelected * step + dragOffset) / step)
+                            .roundToInt()
+                            .coerceIn(0, lastIndex)
+                        if (hovered != lastHapticTab) {
+                            lastHapticTab = hovered
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                    },
+                    onDragEnd = {
+                        val step = currentTabStepPx
+                        if (step > 0f) {
+                            val target = ((currentSelected * step + dragOffset) / step)
+                                .roundToInt()
+                                .coerceIn(0, lastIndex)
+                            currentOnTabClick(target)
+                        }
+                        dragOffset = 0f
+                    },
+                    onDragCancel = { dragOffset = 0f },
                 )
             }
+            .padding(5.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onSizeChanged { innerSize = it },
+        ) {
+            // Sliding liquid indicator pill (read in layout + graphicsLayer so motion avoids recomposition)
+            if (currentTabStepPx > 0f) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .layout { measurable, constraints ->
+                            val w = currentTabStepPx.roundToInt().coerceAtLeast(1)
+                            val placeable = measurable.measure(Constraints.fixed(w, constraints.maxHeight))
+                            layout(constraints.maxWidth, constraints.maxHeight) {
+                                placeable.place(IntOffset(animatedOffsetPx.roundToInt(), 0))
+                            }
+                        }
+                        .graphicsLayer {
+                            scaleX = 1f + lag * PILL_STRETCH
+                            scaleY = 1f - lag * PILL_STRETCH * PILL_SQUASH
+                        }
+                        .clip(pillShape)
+                        .background(indicatorColor)
+                        .border(
+                            GLASS_EDGE_WIDTH,
+                            if (colors.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.05f),
+                            pillShape,
+                        ),
+                )
+            }
+
+            Row(modifier = Modifier.fillMaxSize()) {
+                tabs.forEachIndexed { index, title ->
+                    val isSelected = index == currentPage
+                    val iconTint by animateColorAsState(
+                        targetValue = when {
+                            isSelected && title == "Updates" && updatableCount > 0 -> colors.warning
+                            isSelected -> contentColor
+                            else -> contentColor.copy(alpha = 0.58f)
+                        },
+                        animationSpec = tween(200, easing = FastOutSlowInEasing),
+                        label = "dockTint",
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (isSelected) 1.1f else 1f,
+                        animationSpec = DockSpring,
+                        label = "dockIconScale",
+                    )
+                    val interactionSource = remember { MutableInteractionSource() }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(pillShape)
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                            ) {
+                                if (!isSelected) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onTabClick(index)
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            },
+                        ) {
+                            val icon = when (title) {
+                                "Updates" -> Icons.Rounded.SystemUpdate
+                                "Make up" -> Icons.Rounded.Palette
+                                else -> Icons.Rounded.Widgets
+                            }
+                            Box(contentAlignment = Alignment.TopEnd) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = title,
+                                    tint = iconTint,
+                                    modifier = Modifier.size(21.dp),
+                                )
+                                if (title == "Updates" && updatableCount > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(start = 14.dp)
+                                            .size(16.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.warning)
+                                            .border(1.5.dp, if (colors.isDark) Color(0xFF14161D) else Color.White, CircleShape),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = if (updatableCount > 9) "9+" else "$updatableCount",
+                                            fontSize = 8.5.sp,
+                                            lineHeight = 9.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color.Black,
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.sp,
+                                    letterSpacing = 0.35.sp,
+                                ),
+                                color = iconTint,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
-// Samsung One UI 6 Module Card Tile with Spring Bounce Feedback
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ModuleCard(
@@ -274,134 +341,187 @@ fun ModuleCard(
     onModuleLongClick: () -> Unit,
     onWebsiteClick: () -> Unit,
     onUpdateClick: () -> Unit,
-    onAppInfoClick: () -> Unit
+    modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = Modifier
+    val colors = BadlockThemeTokens.colors
+    val cardShape = remember { ContinuousCornerShape(22.dp) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.975f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        label = "cardPressScale",
+    )
+
+    val borderColor = if (module.isUpdateAvailable) {
+        colors.warning.copy(alpha = if (colors.isDark) 0.34f else 0.45f)
+    } else {
+        colors.border
+    }
+
+    Box(
+        modifier = modifier
             .fillMaxWidth()
-            .bounceClick(
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .lightweightGlassCard(
+                shape = cardShape,
+                containerColor = if (colors.isDark) colors.card.copy(alpha = 0.92f) else colors.card,
+                borderColor = borderColor,
+            )
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
                 onClick = onModuleClick,
-                onLongClick = onModuleLongClick
+                onLongClick = onModuleLongClick,
             ),
-        shape = RoundedCornerShape(20.dp),
-        color = OneUiSlateLow,
-        border = BorderStroke(1.dp, OneUiBorder),
-        tonalElevation = 0.dp
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // One UI Squircle Icon Container
-            Surface(
-                modifier = Modifier.size(50.dp),
-                shape = RoundedCornerShape(14.dp),
-                color = OneUiSlateMedium
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Image(
-                        painter = module.iconResId?.let { painterResource(id = it) }
-                            ?: painterResource(id = R.drawable.ic_launcher_foreground),
-                        contentDescription = module.name,
-                        modifier = Modifier.size(38.dp)
-                    )
-                }
-            }
+            ModuleIcon(
+                module = module,
+                size = 52.dp,
+                cornerRadius = 15.dp,
+            )
 
             Spacer(Modifier.width(14.dp))
 
-            // Center Title & Details
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.Center
+                verticalArrangement = Arrangement.Center,
             ) {
-                Text(
-                    text = module.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = OneUiTextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = module.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (module.isInstalled) colors.textPrimary else colors.textPrimary.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (module.isUpdateAvailable) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(colors.warning),
+                        )
+                    }
+                }
 
                 if (module.description.isNotBlank()) {
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = module.description,
                         style = MaterialTheme.typography.bodySmall,
-                        color = OneUiTextSecondary,
+                        color = colors.textSecondary,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 
-                Spacer(Modifier.height(4.dp))
-
-                VersionSubText(module = module)
+                Spacer(Modifier.height(5.dp))
+                VersionBadge(module = module)
             }
 
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(10.dp))
 
-            // One UI Action Controls
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                if (!module.isInstalled) {
-                    Button(
-                        onClick = onWebsiteClick,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = OneUiGreen,
-                            contentColor = Color.Black
-                        ),
-                        shape = RoundedCornerShape(18.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                        modifier = Modifier.height(36.dp)
-                    ) {
-                        Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Install", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                val pillShape = remember { SquirclePillShape() }
+                when {
+                    !module.isInstalled -> {
+                        Surface(
+                            onClick = onWebsiteClick,
+                            shape = pillShape,
+                            color = colors.successContainer,
+                            border = BorderStroke(GLASS_EDGE_WIDTH, colors.success.copy(alpha = 0.35f)),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Download,
+                                    contentDescription = null,
+                                    tint = colors.success,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = "Get",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.success,
+                                )
+                            }
+                        }
                     }
-                } else if (module.isUpdateAvailable) {
-                    Button(
-                        onClick = onUpdateClick,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = OneUiAmber,
-                            contentColor = Color.Black
-                        ),
-                        shape = RoundedCornerShape(18.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                        modifier = Modifier.height(36.dp)
-                    ) {
-                        Icon(Icons.Outlined.SystemUpdate, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Update", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    module.isUpdateAvailable -> {
+                        Surface(
+                            onClick = onUpdateClick,
+                            shape = pillShape,
+                            color = colors.warning,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SystemUpdate,
+                                    contentDescription = null,
+                                    tint = Color.Black,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = "Update",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.Black,
+                                )
+                            }
+                        }
                     }
-                } else {
-                    OutlinedButton(
-                        onClick = onModuleClick,
-                        shape = RoundedCornerShape(18.dp),
-                        border = BorderStroke(1.dp, OneUiBlue.copy(alpha = 0.7f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = OneUiBlueLight),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                        modifier = Modifier.height(36.dp)
-                    ) {
-                        Icon(Icons.AutoMirrored.Outlined.Launch, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Open", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    else -> {
+                        Surface(
+                            onClick = onModuleClick,
+                            shape = pillShape,
+                            color = colors.accentContainer,
+                            border = BorderStroke(GLASS_EDGE_WIDTH, colors.accent.copy(alpha = 0.3f)),
+                        ) {
+                            Text(
+                                text = "Open",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.accentSoft,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                            )
+                        }
                     }
                 }
 
-                // 3-dot details menu button
                 IconButton(
                     onClick = onModuleLongClick,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(32.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.MoreVert,
-                        contentDescription = "Details",
-                        tint = OneUiTextSecondary,
-                        modifier = Modifier.size(18.dp)
+                        imageVector = Icons.Rounded.MoreHoriz,
+                        contentDescription = "Module details",
+                        tint = colors.textMuted,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
@@ -410,150 +530,214 @@ fun ModuleCard(
 }
 
 @Composable
-fun VersionSubText(module: InstalledModule) {
-    if (module.isInstalled) {
-        if (module.isUpdateAvailable && module.latestVersion != null) {
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = OneUiAmberContainer.copy(alpha = 0.4f),
-                border = BorderStroke(0.5.dp, OneUiAmber.copy(alpha = 0.4f))
+private fun VersionBadge(module: InstalledModule) {
+    val colors = BadlockThemeTokens.colors
+    val badgeShape = remember { ContinuousCornerShape(7.dp) }
+
+    when {
+        module.isInstalled && module.isUpdateAvailable && module.latestVersion != null -> {
+            Box(
+                modifier = Modifier
+                    .clip(badgeShape)
+                    .background(colors.warningContainer)
+                    .border(GLASS_EDGE_WIDTH, colors.warning.copy(alpha = 0.35f), badgeShape)
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
             ) {
                 Text(
-                    text = "Update available: v${module.versionName ?: "N/A"} → v${module.latestVersion}",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = OneUiAmber,
+                    text = "v${module.versionName ?: "?"} → v${module.latestVersion}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.warning,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                 )
             }
-        } else {
+        }
+        module.isInstalled -> {
             Text(
-                text = "v${module.versionName ?: "N/A"}",
-                style = MaterialTheme.typography.bodySmall,
-                fontSize = 11.sp,
-                color = OneUiTextSecondary,
-                fontWeight = FontWeight.Normal,
+                text = "v${module.versionName ?: "Installed"}",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textMuted,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
             )
         }
-    } else {
+        else -> {
+            Text(
+                text = "Not installed",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textMuted,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+fun EmptyStateView(
+    title: String,
+    subtitle: String,
+    icon: ImageVector = Icons.Rounded.TaskAlt,
+    tint: Color = BadlockThemeTokens.colors.accent,
+    modifier: Modifier = Modifier,
+) {
+    val colors = BadlockThemeTokens.colors
+    val iconShape = remember { ContinuousCornerShape(26.dp) }
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 36.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(84.dp)
+                .lightweightGlassCard(
+                    shape = iconShape,
+                    containerColor = colors.card,
+                    borderColor = colors.border,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(40.dp),
+            )
+        }
+        Spacer(Modifier.height(18.dp))
         Text(
-            text = "Tap to install",
-            style = MaterialTheme.typography.bodySmall,
-            fontSize = 11.sp,
-            color = OneUiTextMuted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            color = colors.textPrimary,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textSecondary,
+            textAlign = TextAlign.Center,
         )
     }
 }
 
 @Composable
-fun ErrorScreen(errorMessage: String, onRetry: () -> Unit) {
+fun ErrorScreen(
+    errorMessage: String,
+    onRetry: () -> Unit,
+) {
+    val colors = BadlockThemeTokens.colors
+    val iconShape = remember { ContinuousCornerShape(28.dp) }
+    val pillShape = remember { SquirclePillShape() }
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(colors.background)
             .padding(32.dp),
         verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Surface(
-            modifier = Modifier.size(96.dp),
-            shape = RoundedCornerShape(28.dp),
-            color = OneUiSlateLow,
-            border = BorderStroke(1.dp, OneUiBorder)
+        Box(
+            modifier = Modifier
+                .size(92.dp)
+                .lightweightGlassCard(shape = iconShape, containerColor = colors.card),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Outlined.WifiOff,
-                    contentDescription = null,
-                    tint = OneUiBlue,
-                    modifier = Modifier.size(44.dp)
-                )
-            }
+            Icon(
+                imageVector = Icons.Rounded.WifiOff,
+                contentDescription = null,
+                tint = colors.accent,
+                modifier = Modifier.size(42.dp),
+            )
         }
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(Modifier.height(22.dp))
         Text(
-            "Connection Issue",
+            text = "Connection Issue",
             style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = OneUiTextPrimary
+            color = colors.textPrimary,
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
-            errorMessage,
+            text = errorMessage,
             style = MaterialTheme.typography.bodyMedium,
-            color = OneUiTextSecondary,
-            textAlign = TextAlign.Center
+            color = colors.textSecondary,
+            textAlign = TextAlign.Center,
         )
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(Modifier.height(28.dp))
         Button(
             onClick = onRetry,
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = OneUiBlue),
-            modifier = Modifier
-                .height(48.dp)
-                .fillMaxWidth(0.5f)
+            shape = pillShape,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = colors.accent,
+                contentColor = Color.White,
+            ),
+            contentPadding = PaddingValues(horizontal = 28.dp, vertical = 14.dp),
         ) {
-            Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Retry", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            Text("Try Again", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         }
     }
 }
 
 @Composable
-fun ShimmerModuleList() {
+fun ShimmerModuleList(
+    contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp),
+) {
+    val colors = BadlockThemeTokens.colors
+    val cardShape = remember { ContinuousCornerShape(22.dp) }
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 120.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(8) {
-            ShimmerModuleItem()
-        }
-    }
-}
-
-@Composable
-fun ShimmerModuleItem() {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(82.dp),
-        shape = RoundedCornerShape(20.dp),
-        color = OneUiSlateLow,
-        border = BorderStroke(1.dp, OneUiBorder)
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .shimmerEffect()
-            )
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Box(
+                    .fillMaxWidth()
+                    .height(82.dp)
+                    .lightweightGlassCard(shape = cardShape, containerColor = colors.card),
+            ) {
+                Row(
                     modifier = Modifier
-                        .width(130.dp)
-                        .height(16.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .shimmerEffect()
-                )
-                Spacer(Modifier.height(8.dp))
-                Box(
-                    modifier = Modifier
-                        .width(190.dp)
-                        .height(12.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .shimmerEffect()
-                )
+                        .fillMaxSize()
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(ContinuousCornerShape(15.dp))
+                            .shimmerEffect(),
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.45f)
+                                .height(15.dp)
+                                .clip(ContinuousCornerShape(6.dp))
+                                .shimmerEffect(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.75f)
+                                .height(11.dp)
+                                .clip(ContinuousCornerShape(5.dp))
+                                .shimmerEffect(),
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(62.dp)
+                            .height(30.dp)
+                            .clip(SquirclePillShape())
+                            .shimmerEffect(),
+                    )
+                }
             }
         }
     }
@@ -566,197 +750,289 @@ fun ModuleDetailsSheet(
     onDismiss: () -> Unit,
     onLaunch: () -> Unit,
     onWebsite: () -> Unit,
-    onAppInfo: () -> Unit
+    onAppInfo: () -> Unit,
 ) {
     val context = LocalContext.current
+    val colors = BadlockThemeTokens.colors
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetShape = remember { ContinuousCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomEnd = 0.dp, bottomStart = 0.dp) }
+    val pillShape = remember { SquirclePillShape() }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = OneUiDarkBg,
-        scrimColor = Color.Black.copy(alpha = 0.65f),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = OneUiTextSecondary.copy(alpha = 0.4f)) }
+        sheetState = sheetState,
+        shape = sheetShape,
+        containerColor = if (colors.isDark) Color(0xFF101218) else colors.surface,
+        scrimColor = Color.Black.copy(alpha = if (colors.isDark) 0.65f else 0.35f),
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(
+                color = colors.textMuted.copy(alpha = 0.5f),
+                width = 40.dp,
+            )
+        },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 24.dp, end = 24.dp, bottom = 36.dp, top = 4.dp)
+                .navigationBarsPadding()
+                .padding(horizontal = 22.dp)
+                .padding(bottom = 26.dp, top = 4.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    modifier = Modifier.size(60.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    color = OneUiSlateMedium,
-                    border = BorderStroke(1.dp, OneUiBorder)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Image(
-                            painter = module.iconResId?.let { painterResource(id = it) }
-                                ?: painterResource(id = R.drawable.ic_launcher_foreground),
-                            contentDescription = module.name,
-                            modifier = Modifier.size(44.dp)
-                        )
-                    }
-                }
+                ModuleIcon(
+                    module = module,
+                    size = 64.dp,
+                    cornerRadius = 18.dp,
+                )
                 Spacer(Modifier.width(16.dp))
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Text(
-                            module.name,
+                            text = module.name,
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = OneUiTextPrimary
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
-                        AssistChip(
-                            onClick = {},
-                            label = { Text(module.category, fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-                            shape = RoundedCornerShape(8.dp),
-                            colors = AssistChipDefaults.assistChipColors(containerColor = OneUiSlateMedium, labelColor = OneUiTextSecondary),
-                            border = AssistChipDefaults.assistChipBorder(enabled = true, borderColor = OneUiBorder),
-                            modifier = Modifier.height(24.dp)
+                        Box(
+                            modifier = Modifier
+                                .clip(SquirclePillShape())
+                                .background(colors.cardElevated)
+                                .border(GLASS_EDGE_WIDTH, colors.border, SquirclePillShape())
+                                .padding(horizontal = 9.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                text = module.category,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textSecondary,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .clip(ContinuousCornerShape(8.dp))
+                            .clickable { copyToClipboard(context, module.packageName) }
+                            .padding(vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = module.packageName,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = "Copy package name",
+                            tint = colors.textMuted,
+                            modifier = Modifier.size(12.dp),
                         )
                     }
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        module.packageName,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = OneUiTextSecondary
-                    )
                 }
             }
 
             if (module.description.isNotBlank()) {
                 Spacer(Modifier.height(16.dp))
-                Surface(
-                    color = OneUiSlateLow,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, OneUiBorder)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .lightweightGlassCard(
+                            shape = ContinuousCornerShape(16.dp),
+                            containerColor = colors.card,
+                        )
+                        .padding(14.dp),
                 ) {
                     Text(
                         text = module.description,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = OneUiTextPrimary,
-                        modifier = Modifier.padding(12.dp)
+                        color = colors.textSecondary,
                     )
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(14.dp))
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                InfoItem(
+                InfoTile(
                     label = "Installed",
-                    value = module.versionName ?: "Not installed",
-                    icon = Icons.Outlined.Smartphone,
-                    modifier = Modifier.weight(1f)
-                )
-                InfoItem(
-                    label = "Latest Version",
-                    value = module.latestVersion ?: "N/A",
-                    icon = Icons.Outlined.Cloud,
+                    value = module.versionName?.let { "v$it" } ?: "Not installed",
+                    icon = Icons.Rounded.Smartphone,
                     modifier = Modifier.weight(1f),
-                    highlight = module.isUpdateAvailable
+                )
+                InfoTile(
+                    label = "Latest",
+                    value = module.latestVersion?.let { "v$it" } ?: "Unknown",
+                    icon = if (module.isUpdateAvailable) Icons.Rounded.CloudQueue else Icons.Rounded.CloudDone,
+                    highlight = module.isUpdateAvailable,
+                    modifier = Modifier.weight(1f),
                 )
             }
 
             Spacer(Modifier.height(10.dp))
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                InfoItem(
+                InfoTile(
                     label = "Architecture",
                     value = UpdateChecker.getDeviceArchitecture(),
-                    icon = Icons.Outlined.Memory,
-                    modifier = Modifier.weight(1f)
+                    icon = Icons.Rounded.Memory,
+                    modifier = Modifier.weight(1f),
                 )
                 if (module.minAndroidVersion != null) {
-                    InfoItem(
+                    InfoTile(
                         label = "Min Android",
                         value = "Android ${module.minAndroidVersion}+",
-                        icon = Icons.Outlined.Android,
-                        modifier = Modifier.weight(1f)
+                        icon = Icons.Rounded.Android,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    val checkedLabel = if (module.lastChecked > 0L) {
+                        DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(module.lastChecked))
+                    } else {
+                        "Not yet"
+                    }
+                    InfoTile(
+                        label = "Last Checked",
+                        value = checkedLabel,
+                        icon = Icons.Rounded.Schedule,
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
 
             if (module.isUpdateAvailable) {
-                Spacer(Modifier.height(14.dp))
-                Surface(
-                    color = OneUiAmber.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, OneUiAmber.copy(alpha = 0.3f))
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(ContinuousCornerShape(14.dp))
+                        .background(colors.warningContainer)
+                        .border(GLASS_EDGE_WIDTH, colors.warning.copy(alpha = 0.3f), ContinuousCornerShape(14.dp))
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Lightbulb, contentDescription = null, tint = OneUiAmber, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            "Tip: Pick the '${UpdateChecker.getDeviceArchitecture()}' APK variant on APKMirror for best compatibility.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = OneUiTextPrimary
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.Lightbulb,
+                        contentDescription = null,
+                        tint = colors.warning,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "Pick the '${UpdateChecker.getDeviceArchitecture()}' APK variant on APKMirror for best compatibility.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textPrimary,
+                    )
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(22.dp))
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (module.isInstalled) {
-                    Button(
-                        onClick = onLaunch,
-                        modifier = Modifier
-                            .weight(1.5f)
-                            .height(48.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = OneUiBlue)
-                    ) {
-                        Icon(Icons.AutoMirrored.Outlined.Launch, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Open App", fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                when {
+                    module.isUpdateAvailable -> {
+                        Button(
+                            onClick = {
+                                val url = module.latestVariantUrl ?: module.latestVersionUrl ?: module.apkMirrorMainPage
+                                LaunchHelper.openUrl(context, url)
+                                onDismiss()
+                            },
+                            modifier = Modifier
+                                .weight(1.8f)
+                                .height(50.dp),
+                            shape = pillShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.warning,
+                                contentColor = Color.Black,
+                            ),
+                        ) {
+                            Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Get Update", fontWeight = FontWeight.Bold)
+                        }
                     }
-                } else {
-                    Button(
-                        onClick = {
-                            module.latestVariantUrl?.let { LaunchHelper.openUrl(context, it) } ?: onWebsite()
-                        },
-                        modifier = Modifier
-                            .weight(1.5f)
-                            .height(48.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = OneUiGreen, contentColor = Color.Black)
-                    ) {
-                        Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (module.latestVariantUrl != null) "Fast Install" else "Install", fontWeight = FontWeight.Bold)
+                    module.isInstalled -> {
+                        Button(
+                            onClick = onLaunch,
+                            modifier = Modifier
+                                .weight(1.8f)
+                                .height(50.dp),
+                            shape = pillShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.accent,
+                                contentColor = Color.White,
+                            ),
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.Launch, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Open App", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    else -> {
+                        Button(
+                            onClick = {
+                                module.latestVariantUrl?.let { LaunchHelper.openUrl(context, it) } ?: onWebsite()
+                                onDismiss()
+                            },
+                            modifier = Modifier
+                                .weight(1.8f)
+                                .height(50.dp),
+                            shape = pillShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.success,
+                                contentColor = Color.Black,
+                            ),
+                        ) {
+                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (module.latestVariantUrl != null) "Fast Install" else "Install", fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
 
-                OutlinedButton(
-                    onClick = onAppInfo,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, OneUiBorder),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = OneUiTextPrimary)
-                ) {
-                    Icon(Icons.Outlined.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
+                if (module.isInstalled) {
+                    OutlinedButton(
+                        onClick = onAppInfo,
+                        modifier = Modifier
+                            .weight(0.7f)
+                            .height(50.dp),
+                        shape = pillShape,
+                        border = BorderStroke(GLASS_EDGE_WIDTH, colors.border),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.textPrimary),
+                        contentPadding = PaddingValues(0.dp),
+                    ) {
+                        Icon(Icons.Rounded.Settings, contentDescription = "App info", modifier = Modifier.size(20.dp))
+                    }
                 }
 
                 OutlinedButton(
                     onClick = {
-                        val url = if (module.isUpdateAvailable) module.latestVariantUrl ?: module.latestVersionUrl ?: module.apkMirrorMainPage else module.apkMirrorMainPage
+                        val url = if (module.isUpdateAvailable) {
+                            module.latestVariantUrl ?: module.latestVersionUrl ?: module.apkMirrorMainPage
+                        } else {
+                            module.apkMirrorMainPage
+                        }
                         LaunchHelper.openUrl(context, url)
                     },
                     modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, OneUiBorder),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = OneUiTextPrimary)
+                        .weight(0.7f)
+                        .height(50.dp),
+                    shape = pillShape,
+                    border = BorderStroke(GLASS_EDGE_WIDTH, colors.border),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.textPrimary),
+                    contentPadding = PaddingValues(0.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Public,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Icon(Icons.Rounded.Public, contentDescription = "Open APKMirror", modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -764,70 +1040,127 @@ fun ModuleDetailsSheet(
 }
 
 @Composable
-fun InfoItem(
+private fun InfoTile(
     label: String,
     value: String,
     icon: ImageVector,
     modifier: Modifier = Modifier,
-    highlight: Boolean = false
+    highlight: Boolean = false,
 ) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = OneUiSlateLow,
-        border = BorderStroke(
-            1.dp,
-            if (highlight) OneUiAmber.copy(alpha = 0.5f) else OneUiBorder
-        )
+    val colors = BadlockThemeTokens.colors
+    Box(
+        modifier = modifier
+            .lightweightGlassCard(
+                shape = ContinuousCornerShape(16.dp),
+                containerColor = if (highlight) colors.warningContainer.copy(alpha = 0.6f) else colors.card,
+                borderColor = if (highlight) colors.warning.copy(alpha = 0.45f) else colors.border,
+            )
+            .padding(13.dp),
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (highlight) OneUiAmber else OneUiBlue,
-                modifier = Modifier.size(18.dp)
+                tint = if (highlight) colors.warning else colors.accentSoft,
+                modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.height(8.dp))
-            Text(label, style = MaterialTheme.typography.labelSmall, color = OneUiTextSecondary)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textMuted,
+            )
             Spacer(Modifier.height(2.dp))
             Text(
-                value,
+                text = value,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = if (highlight) OneUiAmber else OneUiTextPrimary,
+                color = if (highlight) colors.warning else colors.textPrimary,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
 }
 
+@Composable
+fun ClockfaceInstructionsDialog(
+    onOpenWallpaperSettings: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = BadlockThemeTokens.colors
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = ContinuousCornerShape(26.dp),
+        containerColor = if (colors.isDark) Color(0xFF14161D) else colors.surface,
+        titleContentColor = colors.textPrimary,
+        textContentColor = colors.textSecondary,
+        title = { Text("How to open Clockface", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "One UI hosts Clockface styles inside the Lock screen editor:",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text("1. Open Settings → Wallpaper and style.", style = MaterialTheme.typography.bodySmall)
+                Text("2. Tap the Lock screen preview.", style = MaterialTheme.typography.bodySmall)
+                Text("3. Tap the clock → Styles to pick a Clockface.", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "Tip: Opening LockStar and tapping the clock is even faster.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.accentSoft,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onOpenWallpaperSettings()
+                    onDismiss()
+                },
+                shape = SquirclePillShape(),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = Color.White),
+            ) {
+                Text("Open Editor", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", color = colors.textSecondary)
+            }
+        },
+    )
+}
+
+private fun copyToClipboard(context: Context, text: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+    clipboard.setPrimaryClip(ClipData.newPlainText("Package name", text))
+    Toast.makeText(context, "Copied $text", Toast.LENGTH_SHORT).show()
+}
+
 fun Modifier.shimmerEffect(): Modifier = composed {
+    val colors = BadlockThemeTokens.colors
     var size by remember { mutableStateOf(IntSize.Zero) }
-    val widthF = size.width.toFloat()
+    val widthF = size.width.toFloat().coerceAtLeast(1f)
     val transition = rememberInfiniteTransition(label = "shimmer")
     val startOffsetX by transition.animateFloat(
-        initialValue = -2f * widthF,
-        targetValue = 2f * widthF,
+        initialValue = -1.5f * widthF,
+        targetValue = 2.5f * widthF,
         animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = FastOutSlowInEasing)
+            animation = tween(1250, easing = FastOutSlowInEasing),
         ),
-        label = "shimmerOffset"
+        label = "shimmerOffset",
     )
 
-    val baseColor = OneUiTextPrimary.copy(alpha = 0.04f)
-    val highlightColor = OneUiTextPrimary.copy(alpha = 0.15f)
+    val baseColor = colors.textPrimary.copy(alpha = if (colors.isDark) 0.05f else 0.06f)
+    val highlightColor = colors.textPrimary.copy(alpha = if (colors.isDark) 0.14f else 0.13f)
 
     background(
         brush = Brush.linearGradient(
-            colors = listOf(
-                baseColor,
-                highlightColor,
-                baseColor,
-            ),
+            colors = listOf(baseColor, highlightColor, baseColor),
             start = Offset(startOffsetX, 0f),
-            end = Offset(startOffsetX + widthF, size.height.toFloat())
-        )
+            end = Offset(startOffsetX + widthF, size.height.toFloat()),
+        ),
     ).onGloballyPositioned {
         size = it.size
     }

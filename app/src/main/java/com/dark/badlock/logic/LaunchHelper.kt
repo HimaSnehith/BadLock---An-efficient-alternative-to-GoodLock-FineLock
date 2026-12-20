@@ -205,26 +205,21 @@ object LaunchHelper {
         return score
     }
 
-    fun launchModule(context: Context, module: InstalledModule) {
+    const val CLOCKFACE_PACKAGE = "com.samsung.android.app.clockface"
+
+    fun launchModule(
+        context: Context,
+        module: InstalledModule,
+        onClockfaceInstructions: (() -> Unit)? = null,
+    ) {
         try {
+            if (module.packageName == CLOCKFACE_PACKAGE && onClockfaceInstructions != null) {
+                onClockfaceInstructions()
+                return
+            }
             module.launchIntent?.let { intent ->
                 Log.d("BadlockLaunch", "Launching ${module.name} with intent: ${intent.component}")
-                if (module.packageName == "com.samsung.android.app.clockface") {
-                    AlertDialog.Builder(context)
-                        .setTitle("Clockface Instructions (Developer's Note)")
-                        .setMessage(
-                            "To find your Clockface styles, you need to navigate to the lock screen editor manually.(Because the developer couldn't find a way to open it, What a dumb ahh right?)\n\n" +
-                                    "1. Go to Settings > Wallpaper and style.\n" +
-                                    "2. Tap the 'Lock screen' preview.\n" +
-                                    "3. Tap on the clock and go to Styles.\n"+
-                                    "4.You can find your various clockfaces there.\n\n"+
-                                    "If you already have Lockstar open that module and click on clock this is way faster."
-                        )
-                        .setPositiveButton("OK") { dialog, _ -> dialog.dismiss() }
-                        .show()
-                } else {
-                    context.startActivity(intent)
-                }
+                context.startActivity(intent)
             } ?: run {
                 Log.w("BadlockLaunch", "No launch intent available for ${module.name}")
                 val message = "${module.name} needs to be configured from Samsung Settings"

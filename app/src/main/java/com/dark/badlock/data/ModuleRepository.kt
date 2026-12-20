@@ -16,114 +16,130 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import kotlin.random.Random
 
-class ModuleRepository(private val context: Context, private val cacheManager: CacheManager) {
+class ModuleRepository(
+    private val context: Context,
+    private val cacheManager: CacheManager,
+) {
+    fun getCachedState(): ModuleState.Success? = cacheManager.load(context)
 
-    suspend fun loadData(forceRefresh: Boolean = false): ModuleState {
+    suspend fun loadData(forceRefresh: Boolean = false): ModuleState = withContext(Dispatchers.IO) {
         val packageManager = context.packageManager
-        val semaphore = Semaphore(5)
+        val semaphore = Semaphore(4)
         val oldState = cacheManager.load(context)
-        val oldModulesMap = oldState?.modules?.values?.flatten()?.associateBy { it.packageName } ?: emptyMap()
+        val oldModulesMap = oldState?.modules?.values?.flatten()?.associateBy { it.packageName }.orEmpty()
         val currentTime = System.currentTimeMillis()
         val installedThreshold = 3 * 24 * 60 * 60 * 1000L // 3 days for installed apps
 
-        // Optimization: Get all installed packages once to avoid repeated PM calls
-        val installedPackages = packageManager.getInstalledPackages(0).map { it.packageName }.toSet()
+        // Single PackageManager query for all installed packages instead of per-module lookups
+        val installedPackages = try {
+            packageManager.getInstalledPackages(0).associateBy { it.packageName }
+        } catch (e: Exception) {
+            Log.e("BadlockLoad", "Failed querying installed packages", e)
+            emptyMap()
+        }
 
-        return withContext(Dispatchers.IO) {
-            try {
-                val allModules = coroutineScope {
-                    GoodLockModules.modules.map { moduleInfo ->
-                        async {
-                            val isInstalled = installedPackages.contains(moduleInfo.packageName)
+        try {
+            val allModules = coroutineScope {
+                GoodLockModules.modules.map { moduleInfo ->
+                    async {
+                        val pkgInfo = installedPackages[moduleInfo.packageName]
+                        val isInstalled = pkgInfo != null
+                        val installedVersion = pkgInfo?.versionName
+                        val oldModule = oldModulesMap[moduleInfo.packageName]
 
-                            val oldModule = oldModulesMap[moduleInfo.packageName]
-
-                            // Decide if we need to hit the network
-                            val needsUpdateCheck = isInstalled && (forceRefresh || oldModule == null ||
-                                    oldModule.latestVersion == null ||
-                                    (currentTime - oldModule.lastChecked) > installedThreshold)
-
-                            var versionResult = VersionFetchResult(
-                                version = oldModule?.latestVersion,
-                                url = oldModule?.latestVersionUrl,
-                                variantUrl = oldModule?.latestVariantUrl,
-                                minAndroidVersion = oldModule?.minAndroidVersion
+                        val needsUpdateCheck = isInstalled && (
+                            forceRefresh ||
+                                oldModule == null ||
+                                oldModule.latestVersion == null ||
+                                (currentTime - oldModule.lastChecked) > installedThreshold
                             )
-                            var installedVersion: String? = null
-                            var launchIntent = if (isInstalled) LaunchHelper.getBestLaunchIntent(context, moduleInfo.packageName, moduleInfo.name) else null
-                            var lastCheckedTime = oldModule?.lastChecked ?: 0L
 
-                            if (isInstalled) {
-                                try {
-                                    val pkgInfo = packageManager.getPackageInfo(moduleInfo.packageName, 0)
-                                    installedVersion = pkgInfo.versionName
-                                    // launchIntent already assigned above if isInstalled
+                        var versionResult = VersionFetchResult(
+                            version = oldModule?.latestVersion,
+                            url = oldModule?.latestVersionUrl,
+                            variantUrl = oldModule?.latestVariantUrl,
+                            minAndroidVersion = oldModule?.minAndroidVersion,
+                        )
+                        var lastCheckedTime = oldModule?.lastChecked ?: 0L
+
+                        if (isInstalled && needsUpdateCheck) {
+                            semaphore.withPermit {
+                                Log.d("BadlockLoad", "Checking updates for ${moduleInfo.name} (force=$forceRefresh)")
+                                delay(Random.nextLong(40, 120))
+
+                                // RSS feed first (faster, lighter, matches documented behavior); HTML fallback second.
+                                var fetched = try {
+                                    UpdateChecker.fetchLatestVersionFromRssFeed(moduleInfo.apkMirrorMainPage)
                                 } catch (e: Exception) {
-                                    Log.e("BadlockLoad", "Error getting package info for ${moduleInfo.packageName}", e)
+                                    Log.w("BadlockFetch", "RSS failed for ${moduleInfo.name}, falling back to HTML", e)
+                                    VersionFetchResult()
                                 }
 
-                                if (needsUpdateCheck) {
-                                    semaphore.withPermit {
-                                        Log.d("BadlockLoad", "Checking updates for ${moduleInfo.name} (Force: $forceRefresh)")
-                                        delay(Random.nextLong(50, 150))
+                                if (fetched.version == null) {
+                                    fetched = UpdateChecker.fetchLatestVersionFromHtmlFallback(moduleInfo.apkMirrorMainPage)
+                                }
 
-                                        versionResult = UpdateChecker.fetchLatestVersionFromHtmlFallback(moduleInfo.apkMirrorMainPage)
-
-                                        if (versionResult.version == null) {
-                                            try {
-                                                versionResult = UpdateChecker.fetchLatestVersionFromRssFeed(moduleInfo.apkMirrorMainPage)
-                                            } catch (e: Exception) {
-                                                Log.w("BadlockFetch", "RSS also failed for ${moduleInfo.name}", e)
-                                            }
-                                        }
-                                        lastCheckedTime = System.currentTimeMillis()
-                                    }
+                                // Only advance lastCheckedTime when we actually got a valid result so failures retry later.
+                                if (fetched.version != null) {
+                                    versionResult = fetched
+                                    lastCheckedTime = System.currentTimeMillis()
                                 }
                             }
-
-                            val resourceName = moduleInfo.name.lowercase().replace(" ", "_").replace("+", "")
-                            val iconResId = context.resources.getIdentifier(resourceName, "drawable", context.packageName).let { if (it == 0) null else it }
-                            val updateAvailable = UpdateChecker.isUpdateAvailable(installedVersion, versionResult.version)
-
-                            InstalledModule(
-                                name = moduleInfo.name,
-                                packageName = moduleInfo.packageName,
-                                versionName = installedVersion,
-                                latestVersion = versionResult.version,
-                                latestVersionUrl = versionResult.url,
-                                latestVariantUrl = versionResult.variantUrl,
-                                minAndroidVersion = versionResult.minAndroidVersion,
-                                launchIntent = LaunchHelper.getBestLaunchIntent(context, moduleInfo.packageName, moduleInfo.name),
-                                isInstalled = isInstalled,
-                                isUpdateAvailable = updateAvailable,
-                                category = moduleInfo.category,
-                                apkMirrorMainPage = moduleInfo.apkMirrorMainPage,
-                                iconResId = iconResId,
-                                lastChecked = lastCheckedTime,
-                                description = moduleInfo.description
-                            )
                         }
-                    }.awaitAll()
-                }
 
-                val groupedAndSorted = allModules.groupBy { it.category }
-                    .mapValues { entry ->
-                        entry.value.sortedWith(
-                            compareByDescending<InstalledModule> { it.isUpdateAvailable }
-                                .thenByDescending { it.isInstalled }
-                                .thenBy { it.name }
+                        // Compute launch intent ONCE, and ONLY when installed (fixes double/wasted PM query bug).
+                        val launchIntent = if (isInstalled) {
+                            LaunchHelper.getBestLaunchIntent(context, moduleInfo.packageName, moduleInfo.name)
+                        } else {
+                            null
+                        }
+
+                        val updateAvailable = UpdateChecker.isUpdateAvailable(installedVersion, versionResult.version)
+
+                        InstalledModule(
+                            name = moduleInfo.name,
+                            packageName = moduleInfo.packageName,
+                            versionName = installedVersion,
+                            latestVersion = versionResult.version,
+                            latestVersionUrl = versionResult.url,
+                            latestVariantUrl = versionResult.variantUrl,
+                            minAndroidVersion = versionResult.minAndroidVersion,
+                            launchIntent = launchIntent,
+                            isInstalled = isInstalled,
+                            isUpdateAvailable = updateAvailable,
+                            category = moduleInfo.category,
+                            apkMirrorMainPage = moduleInfo.apkMirrorMainPage,
+                            iconResId = ModuleIconRegistry.fallbackIconFor(moduleInfo.packageName),
+                            lastChecked = lastCheckedTime,
+                            description = moduleInfo.description,
                         )
                     }
-                val successState = ModuleState.Success(groupedAndSorted)
-                cacheManager.save(successState)
-                successState
-            } catch (e: Exception) {
-                when (e) {
-                    is UnknownHostException, is SocketTimeoutException -> ModuleState.Error("Could not connect to server. Please check your internet connection.")
-                    else -> {
-                        Log.e("BadlockLoad", "An unexpected error occurred during data load", e)
-                        ModuleState.Error("An unexpected error occurred.")
-                    }
+                }.awaitAll()
+            }
+
+            val groupedAndSorted = allModules.groupBy { it.category }
+                .mapValues { entry ->
+                    entry.value.sortedWith(
+                        compareByDescending<InstalledModule> { it.isUpdateAvailable }
+                            .thenByDescending { it.isInstalled }
+                            .thenBy { it.name },
+                    )
+                }
+            val successState = ModuleState.Success(groupedAndSorted)
+            cacheManager.save(successState)
+            successState
+        } catch (e: Exception) {
+            // Preserve previously cached modules instead of replacing a usable screen with an error.
+            if (oldState != null) {
+                Log.w("BadlockLoad", "Network refresh failed, keeping cached data", e)
+                return@withContext oldState
+            }
+            when (e) {
+                is UnknownHostException, is SocketTimeoutException ->
+                    ModuleState.Error("Could not connect to server. Please check your internet connection.")
+                else -> {
+                    Log.e("BadlockLoad", "Unexpected error during data load", e)
+                    ModuleState.Error("An unexpected error occurred while loading modules.")
                 }
             }
         }
