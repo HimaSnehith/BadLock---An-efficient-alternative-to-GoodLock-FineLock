@@ -120,6 +120,11 @@ private val DockSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 320f)
 private const val PILL_STRETCH = 0.14f
 private const val PILL_SQUASH = 0.45f
 
+private val CardShape22 = ContinuousCornerShape(22.dp)
+private val BadgeShape7 = ContinuousCornerShape(7.dp)
+private val SharedPillShape = SquirclePillShape()
+private val IconContainerShape = ContinuousCornerShape(15.dp)
+
 /**
  * Floating liquid glass bottom navigation bar modeled directly after BitChord's
  * FloatingBottomBar + GlassNavBar: real-time backdrop blur/refraction, momentum-
@@ -344,7 +349,7 @@ fun ModuleCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = BadlockThemeTokens.colors
-    val cardShape = remember { ContinuousCornerShape(22.dp) }
+    val cardShape = CardShape22
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -440,7 +445,7 @@ fun ModuleCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                val pillShape = remember { SquirclePillShape() }
+                val pillShape = SharedPillShape
                 when {
                     !module.isInstalled -> {
                         Surface(
@@ -532,7 +537,7 @@ fun ModuleCard(
 @Composable
 private fun VersionBadge(module: InstalledModule) {
     val colors = BadlockThemeTokens.colors
-    val badgeShape = remember { ContinuousCornerShape(7.dp) }
+    val badgeShape = BadgeShape7
 
     when {
         module.isInstalled && module.isUpdateAvailable && module.latestVersion != null -> {
@@ -687,7 +692,7 @@ fun ShimmerModuleList(
     contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp),
 ) {
     val colors = BadlockThemeTokens.colors
-    val cardShape = remember { ContinuousCornerShape(22.dp) }
+    val cardShape = CardShape22
     LazyColumn(
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -708,7 +713,7 @@ fun ShimmerModuleList(
                     Box(
                         modifier = Modifier
                             .size(52.dp)
-                            .clip(ContinuousCornerShape(15.dp))
+                            .clip(IconContainerShape)
                             .shimmerEffect(),
                     )
                     Spacer(Modifier.width(14.dp))

@@ -87,6 +87,13 @@ class BadlockViewModel(
         _showUpdateDialog.value = false
     }
 
+    fun clearCacheAndRefresh() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repository.clearCache() }
+            refreshData(force = true)
+        }
+    }
+
     fun refreshData(force: Boolean = false) {
         if (_isRefreshing.value && !force) return
 

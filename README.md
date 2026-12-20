@@ -1,77 +1,33 @@
 <div align="center">
 
-#Badlock
+# Badlock
 
 Reimagining the Good Lock experience.
 
-An alternative, user-friendly client for managing Samsung Good Lock modules, built with Jetpack Compose for a modern and fluid user experience.
+A fast, lightweight client for managing Samsung Good Lock modules, built with Jetpack Compose and tuned for smooth performance across Galaxy devices — including mid-range and budget chipsets.
 
 </div>
 
-Features
-Smart Update Checker: Reliably checks for new versions of your installed modules using the official APKMirror RSS feed with a robust HTML fallback.
+## Features
+- **Liquid Glass UI (Adaptive Quality)**: Real-time frosted glass navigation and top controls with a One UI-inspired dark & light palette. Pick **Lite** (zero blur, max FPS & battery), **Frosted** (smooth default for mid-range phones), or **Full Lens** (AGSL refraction for flagships).
+- **Live Automatic App Icons**: Installed modules load their real icons directly from Android `PackageManager` (automatically respecting One UI & Theme Park icon packs). Uninstalled modules use crisp zero-asset gradient vector badges — no manual icon files required.
+- **Smart Update Checker**: Checks APKMirror RSS feeds first with an HTML fallback, caches results safely, and avoids locking out failed checks.
+- **Instant Cached Startup**: Opens straight from cached module state while syncing in the background.
+- **Auto Refresh & Search**: Filters across **All / Installed / Available**, searches globally, and refreshes automatically when modules are installed or updated.
+- **Dedicated Updates Hub & Details Sheet**: Shows version diffs, device architecture tips, copyable package names, and one-tap App Info / APKMirror shortcuts.
 
-Instant Loading: App loads instantly using cached data while refreshing in the background.
+## Build & Deploy (Local)
+Using the included `Makefile` (Windows PowerShell):
+- `make deploy` (or `make run`) — builds the R8-minified **release** APK, installs it via `adb`, and launches it
+- `make debug` — builds and installs the debug APK
+- `make logs` — streams Badlock logcat tags
 
-Automatic Refresh: Automatically checks for newly installed apps when you return to the app.
+## Special Thanks
+- Samsung Electronics
+- APKMirror
 
-Modern UI: A clean, Material You interface designed for one-handed use with an elegant dark theme.
+## Disclaimer
+Badlock is an independent, fan-made project and is not affiliated with, endorsed by, or sponsored by Samsung or APKMirror. All Good Lock module names and trademarks belong to Samsung Electronics Co., Ltd. Version metadata is retrieved from APKMirror.com, and all download links redirect to the official APKMirror pages.
 
-Performance First: Optimized for a buttery-smooth 120Hz scrolling experience.
-
-Updates Hub: A dedicated tab that clearly lists all modules with available updates, complete with a badge counter.
-
-App Info Shortcut: A one-tap shortcut to the Android App Info screen for easy management of installed modules.
-
-Battery Tracker: Monitor power consumption of your installed modules at a glance.
-
-***Screenshots****
-<div align="center">
-
-Main 
-<img width="1080" height="2210" alt="Screenshot_20260530_145049_badlock" src="https://github.com/user-attachments/assets/b04503a2-c253-43ce-8f37-decc6e33d9c8" />
-
-
-
-Updates Tab
-<img width="1080" height="2210" alt="Screenshot_20260530_145054_badlock" src="https://github.com/user-attachments/assets/85fbc254-b136-4162-81ee-c8084fe3319b" />
-
-
-
-
-</div>
-
-Download
-Get the latest version of Badlock from the Releases page.
-
-
-
-Built With
-Kotlin - Official language for Android development.
-
-Jetpack Compose - Modern toolkit for building native Android UI.
-
-Coroutines - For asynchronous programming and a responsive UI.
-
-Special Thanks and Original application holders
-
-Samsung Electronics 
-Apk Mirror
-
-Disclaimer
-This application, Badlock, is an independent, fan-made project and is not affiliated with, endorsed, or sponsored by Samsung or APKMirror in any way.
-
-All Good Lock module names, icons, and related trademarks are the property of Samsung Electronics Co., Ltd.
-
-The application version data is retrieved from APKMirror.com. All credit for providing and hosting the APK files goes to the team at APKMirror.
-
-This app is provided for educational and experimental purposes. It does not host or distribute any APK files. All download links redirect to the official APKMirror website.
-
-License
-This project is licensed under the MIT License - see the LICENSE file for details.
-
-Buy Me a Coffee
-
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/Z8Z01JZ84F)
-
-UPI id: neerajajagadesh029-1@okicici
+## License
+MIT License — see `LICENSE` for details.

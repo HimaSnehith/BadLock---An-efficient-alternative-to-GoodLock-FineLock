@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.AlertDialog
@@ -89,6 +90,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.dark.badlock.data.AppPreferences
+import com.dark.badlock.data.GlassQuality
 import com.dark.badlock.data.InstalledModule
 import com.dark.badlock.data.ModuleState
 import com.dark.badlock.logic.LaunchHelper
@@ -103,15 +106,18 @@ import com.dark.badlock.ui.components.GLASS_EDGE_WIDTH
 import com.dark.badlock.ui.components.GlassFloatingDock
 import com.dark.badlock.ui.components.GlassSearchField
 import com.dark.badlock.ui.components.LocalAppBackdrop
+import com.dark.badlock.ui.components.LocalGlassQuality
 import com.dark.badlock.ui.components.ModuleCard
 import com.dark.badlock.ui.components.ModuleDetailsSheet
 import com.dark.badlock.ui.components.PillSegmentedControl
+import com.dark.badlock.ui.components.SettingsSheet
 import com.dark.badlock.ui.components.ShimmerModuleList
 import com.dark.badlock.ui.components.SquirclePillShape
 import com.dark.badlock.ui.components.backdrop.backdrops.layerBackdrop
 import com.dark.badlock.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.dark.badlock.ui.components.floatingBarInsets
 import com.dark.badlock.ui.components.glassContentColor
+import com.dark.badlock.ui.components.isGlassSupported
 import com.dark.badlock.ui.components.liquidGlass
 import com.dark.badlock.ui.theme.BadlockThemeTokens
 import kotlinx.coroutines.launch
@@ -133,13 +139,17 @@ fun MainScreen(viewModel: BadlockViewModel) {
     val searchQuery by viewModel.searchQuery.collectAsState()
     val searchResults by viewModel.searchResults.collectAsState()
     val activeFilter by viewModel.moduleFilter.collectAsState()
+    val themeMode by AppPreferences.themeMode.collectAsState()
+    val glassQuality = LocalGlassQuality.current
+    val recordBackdrop = glassQuality != GlassQuality.LITE && isGlassSupported()
 
     var selectedModule by remember { mutableStateOf<InstalledModule?>(null) }
     var showClockfaceDialog by remember { mutableStateOf<InstalledModule?>(null) }
+    var showSettingsSheet by remember { mutableStateOf(false) }
     var searchExpanded by remember { mutableStateOf(false) }
     val searchFocusRequester = remember { FocusRequester() }
 
-    // Record the entire scrolling app canvas so floating glass controls genuinely blur & refract it.
+    // Record the scrolling canvas ONLY when blur/lens is active so LITE mode has zero capture overhead.
     val appBackdrop = rememberLayerBackdrop {
         drawRect(colors.background)
         drawContent()
@@ -264,6 +274,18 @@ fun MainScreen(viewModel: BadlockViewModel) {
         )
     }
 
+    // Settings sheet (theme + glass quality tuned for budget vs flagship chipsets)
+    if (showSettingsSheet) {
+        SettingsSheet(
+            themeMode = themeMode,
+            glassQuality = glassQuality,
+            onThemeModeChange = { AppPreferences.setThemeMode(context, it) },
+            onGlassQualityChange = { AppPreferences.setGlassQuality(context, it) },
+            onClearCache = { viewModel.clearCacheAndRefresh() },
+            onDismiss = { showSettingsSheet = false },
+        )
+    }
+
     // Module details liquid sheet
     selectedModule?.let { module ->
         ModuleDetailsSheet(
@@ -303,7 +325,7 @@ fun MainScreen(viewModel: BadlockViewModel) {
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomDockInset = floatingBarInsets.asPaddingValues().calculateBottomPadding()
 
-    CompositionLocalProvider(LocalAppBackdrop provides appBackdrop) {
+    CompositionLocalProvider(LocalAppBackdrop provides if (recordBackdrop) appBackdrop else null) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -314,7 +336,7 @@ fun MainScreen(viewModel: BadlockViewModel) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .layerBackdrop(appBackdrop)
+                            .then(if (recordBackdrop) Modifier.layerBackdrop(appBackdrop) else Modifier)
                             .background(colors.background),
                     ) {
                         AmbientHeaderGlow(hasUpdates = false)
@@ -358,11 +380,11 @@ fun MainScreen(viewModel: BadlockViewModel) {
                     val tabs = remember { listOf("Make up", "Life up", "Updates") }
                     val pagerState = rememberPagerState(pageCount = { tabs.size })
 
-                    // Backdrop-recorded content layer (sampled by floating glass top buttons & bottom dock)
+                    // Backdrop-recorded content layer (skipped in LITE mode for max performance)
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .layerBackdrop(appBackdrop)
+                            .then(if (recordBackdrop) Modifier.layerBackdrop(appBackdrop) else Modifier)
                             .background(colors.background),
                     ) {
                         // Subtle BitChord-style ambient top glow (pure radial gradient, zero GPU blur cost)
@@ -533,6 +555,10 @@ fun MainScreen(viewModel: BadlockViewModel) {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.refreshData(force = true)
                         },
+                        onOpenSettings = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showSettingsSheet = true
+                        },
                         modifier = Modifier.align(Alignment.TopCenter),
                     )
 
@@ -574,12 +600,12 @@ private fun AmbientTopBackdropWash(accent: Color) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(340.dp)
+            .height(380.dp)
             .background(
                 Brush.radialGradient(
-                    colors = listOf(accent, Color.Transparent),
-                    center = Offset(x = 900f, y = 40f),
-                    radius = 950f,
+                    colors = listOf(accent, accent.copy(alpha = accent.alpha * 0.35f), Color.Transparent),
+                    center = Offset(x = 850f, y = 40f),
+                    radius = 1050f,
                 ),
             ),
     )
@@ -602,6 +628,7 @@ private fun FloatingTopControls(
     onQueryChange: (String) -> Unit,
     onToggleSearch: () -> Unit,
     onRefresh: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val contentColor = glassContentColor()
@@ -705,6 +732,24 @@ private fun FloatingTopControls(
                         )
                     }
                 }
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onOpenSettings,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = "Settings",
+                        tint = contentColor,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
             }
         }
     }
@@ -727,8 +772,8 @@ private fun BadlockHeroHeader(
             .fillMaxWidth()
             .padding(top = 6.dp, bottom = 8.dp),
     ) {
-        // Reserve right-side breathing room for the floating glass pill
-        Column(modifier = Modifier.padding(end = 96.dp, start = 4.dp)) {
+        // Reserve right-side breathing room for the floating 3-button glass pill
+        Column(modifier = Modifier.padding(end = 136.dp, start = 4.dp)) {
             Text(
                 text = "BADLOCK",
                 style = MaterialTheme.typography.labelSmall.copy(

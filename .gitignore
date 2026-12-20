@@ -44,6 +44,7 @@ secrets.properties
 google-services.json
 /key
 /release
+/app/release/
 
 # --- NOTE ---
 # All images in app/src/main/res/ are DELIBERATELY TRACKED.

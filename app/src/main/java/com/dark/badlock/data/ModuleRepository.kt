@@ -22,6 +22,10 @@ class ModuleRepository(
 ) {
     fun getCachedState(): ModuleState.Success? = cacheManager.load(context)
 
+    fun clearCache() {
+        cacheManager.clear()
+    }
+
     suspend fun loadData(forceRefresh: Boolean = false): ModuleState = withContext(Dispatchers.IO) {
         val packageManager = context.packageManager
         val semaphore = Semaphore(4)
@@ -109,7 +113,7 @@ class ModuleRepository(
                             isUpdateAvailable = updateAvailable,
                             category = moduleInfo.category,
                             apkMirrorMainPage = moduleInfo.apkMirrorMainPage,
-                            iconResId = ModuleIconRegistry.fallbackIconFor(moduleInfo.packageName),
+                            iconResId = null,
                             lastChecked = lastCheckedTime,
                             description = moduleInfo.description,
                         )

@@ -33,17 +33,16 @@ class CacheManager(context: Context) {
             val type = object : TypeToken<Map<String, List<InstalledModule>>>() {}.type
             val modules: Map<String, List<InstalledModule>> = gson.fromJson(json, type) ?: return null
 
-            // Rebuild launch intents cleanly without mutating stale instances; refresh fallback icons
+            // Rebuild launch intents cleanly without mutating stale instances
             val modulesWithIntents = modules.mapValues { entry ->
                 entry.value.map { module ->
-                    val resolvedIcon = module.iconResId ?: ModuleIconRegistry.fallbackIconFor(module.packageName)
                     val resolvedIntent = if (module.isInstalled) {
                         LaunchHelper.getBestLaunchIntent(context, module.packageName, module.name)
                     } else {
                         null
                     }
                     module.copy(
-                        iconResId = resolvedIcon,
+                        iconResId = null,
                         launchIntent = resolvedIntent,
                     )
                 }
@@ -57,4 +56,9 @@ class CacheManager(context: Context) {
     }
 
     fun getLastRefreshTime(): Long = prefs.getLong("last_refresh_time", 0L)
+
+    fun clear() {
+        lastLoadedState = null
+        prefs.edit().clear().apply()
+    }
 }

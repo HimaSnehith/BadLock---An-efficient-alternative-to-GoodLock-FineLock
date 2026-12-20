@@ -6,12 +6,14 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.dark.badlock.data.AppPreferences
 import com.dark.badlock.logic.UpdateWorker
 import java.util.concurrent.TimeUnit
 
 class BadlockApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        AppPreferences.init(this)
         setupBackgroundUpdateCheck()
     }
 
